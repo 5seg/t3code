@@ -55,7 +55,10 @@ export function barColor(driver: ServerProvider["driver"]): string {
         ? "claude"
         : driver === "antigravity"
           ? "antigravity"
-          : undefined;
+          : // ACP Registry is the only driver reporting Command Code windows today.
+            driver === "acpRegistry"
+            ? "commandCode"
+            : undefined;
   return kind ? PROVIDER_PRESENTATION[kind].color : "var(--foreground)";
 }
 
