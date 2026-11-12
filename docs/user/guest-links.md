@@ -9,6 +9,10 @@ until you send or dismiss it.
 Guest links are a beta. Turn on **Settings → Labs → Guest links** for the machine that runs the
 thread. They also need [T3 Connect](./remote-access.md): sign in and link that machine, because the
 link points at its T3 Connect address. The machine must stay online while the guest uses it.
+A self-hosted deployment that serves its own hostname can skip T3 Connect by setting
+`T3CODE_GUEST_SHARE_HOST` to that host; links then point at `https://<host>/guest`. Give it a
+comma-separated list when the same server answers on several names: links are printed with the
+first host, and a share stays usable on any host in the list.
 While the setting is off, every guest link on that machine stops working; links that have not
 expired work again when you turn it back on.
 
