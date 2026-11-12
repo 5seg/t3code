@@ -293,6 +293,20 @@ const make = Effect.gen(function* () {
   const connectHostname = managedEndpoint.inspectConnector.pipe(
     Effect.map((facts) => facts?.hostname ?? null),
   );
+  // A self-hosted deployment serves guests through its own origin instead of a T3 Connect
+  // tunnel, so `T3CODE_GUEST_SHARE_HOST` pins the hosts the share links are built on. It takes
+  // one host or a comma-separated list, lowercased the way a tunnel hostname is: the first is
+  // the one links are printed with, and a share stays open on any of them, so a deployment that
+  // answers on several names does not lose its links when the order changes.
+  const pinnedShareHosts = (process.env.T3CODE_GUEST_SHARE_HOST ?? "")
+    .split(",")
+    .map((host) => host.trim().toLowerCase())
+    .filter((host) => host.length > 0);
+  const shareHosts =
+    pinnedShareHosts.length === 0
+      ? connectHostname.pipe(Effect.map((host) => (host === null ? [] : [host])))
+      : Effect.succeed(pinnedShareHosts);
+  const shareHostname = shareHosts.pipe(Effect.map((hosts) => hosts[0] ?? null));
   // A beta: while it is off, no link opens and every guest request is refused.
   const sharingEnabled = serverSettings.getSettings.pipe(
     Effect.map((settings) => settings.guestSharingEnabled),
@@ -339,7 +353,7 @@ const make = Effect.gen(function* () {
       thread.deletedAt !== null ||
       DateTime.toEpochMillis(now) >= Date.parse(share.expiresAt) ||
       (kind === "session" && share.guestName === null) ||
-      (yield* connectHostname) !== share.host
+      !(yield* shareHosts).includes(share.host)
     ) {
       return yield* inactive;
     }
@@ -350,7 +364,7 @@ const make = Effect.gen(function* () {
     if (!(yield* sharingEnabled)) {
       return yield* new GuestShareCreateError({ reason: "disabled" });
     }
-    const host = yield* connectHostname;
+    const host = yield* shareHostname;
     if (host === null) {
       return yield* new GuestShareCreateError({ reason: "connect_unavailable" });
     }
@@ -619,10 +633,10 @@ const make = Effect.gen(function* () {
       // keeps the guest in. Turning the beta off closes it the same way. Closing and expiry end
       // it above, with `ended`.
       Stream.interruptWhen(
-        Effect.all([connectHostname, sharingEnabled]).pipe(
+        Effect.all([shareHosts, sharingEnabled]).pipe(
           Effect.repeat({
             schedule: Schedule.spaced(ACCESS_RECHECK_INTERVAL),
-            until: ([host, enabled]) => host !== share.host || !enabled,
+            until: ([hosts, enabled]) => !hosts.includes(share.host) || !enabled,
           }),
         ),
       ),
